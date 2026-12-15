@@ -4,7 +4,6 @@ import com.mrmelon54.DraggableLists.duck.AbstractPackDuckProvider;
 import com.mrmelon54.DraggableLists.duck.ResourcePackOrganizerDuckProvider;
 import net.minecraft.client.gui.screens.packs.PackSelectionModel;
 import net.minecraft.server.packs.repository.Pack;
-import org.spongepowered.asm.mixin.Dynamic;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -22,15 +21,21 @@ public abstract class PackSelectionModel_EntryBaseMixin implements AbstractPackD
     private Pack pack;
 
     @Shadow
-    @Dynamic("field_25460 is provided by PackSelectionModel.EntryBase but has no mapping")
     @Final
-    private PackSelectionModel field_25460;
+    PackSelectionModel this$0;
 
     @Override
-    public void draggable_lists$moveTo(int j) {
+    public Pack draggable_lists$getPack() {
+        return pack;
+    }
+
+    @Override
+    public void draggable_lists$moveToPositionOf(AbstractPackDuckProvider target) {
         if (pack.isFixedPosition()) return;
 
         List<Pack> list = getSelfList();
+        int j = list.indexOf(target.draggable_lists$getPack());
+        if (j < 0 || !list.contains(pack)) return;
         list.remove(pack);
         list.add(j, pack);
 
@@ -40,8 +45,7 @@ public abstract class PackSelectionModel_EntryBaseMixin implements AbstractPackD
         list.removeAll(list1);
         list.addAll(list1);
 
-        if (field_25460 instanceof ResourcePackOrganizerDuckProvider duckProvider)
-            duckProvider.draggable_lists$updateSelectedList();
+        if (this$0 instanceof ResourcePackOrganizerDuckProvider duckProvider)
+            duckProvider.draggable_lists$updateSelectedList((PackSelectionModel.EntryBase) (Object) this);
     }
-
 }

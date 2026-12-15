@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "draggable_lists-gametest",
+  "version": "1.0.0",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": [
+      "com.mrmelon54.DraggableLists.test.DraggableListsClientTest"
+    ]
+  },
+  "depends": {
+    "draggable_lists": "*"
+  }
+}

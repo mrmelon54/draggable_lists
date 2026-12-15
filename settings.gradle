@@ -1,18 +1,13 @@
 pluginManagement {
     repositories {
-        maven { url "https://maven.fabricmc.net/" }
-        maven { url "https://maven.architectury.dev/" }
-        maven { url "https://maven.minecraftforge.net/" }
-        maven { url "https://maven.neoforged.net/releases/" }
+        maven { url = "https://maven.fabricmc.net/" }
         gradlePluginPortal()
         mavenCentral()
     }
 }
 
-include("common")
-include("fabric-like")
+// Only the Fabric build is set up for Minecraft 26.4. The common and fabric-like sources are
+// compiled into the Fabric jar directly, and the quilt and neoforge folders are kept but not built.
 include("fabric")
-include("quilt")
-include("neoforge")
 
 rootProject.name = "draggable_lists"

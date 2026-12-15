@@ -27,10 +27,11 @@
     "draggable_lists.mixins.json",
     "draggable_lists-common.mixins.json"
   ],
+  "accessWidener": "draggable_lists.accesswidener",
   "depends": {
-    "fabric": "*",
-    "minecraft": ">=${minecraft_version}",
-    "architectury": ">=${architectury_version}",
+    "fabric-api": "*",
+    "minecraft": "~${minecraft_version}",
+    "java": ">=25",
     "cloth-config": ">=${cloth_config_version}"
   }
 }

@@ -1,82 +1,52 @@
-plugins {
-    id "com.github.johnrengelman.shadow" version "7.1.2"
-}
-
-architectury {
-    platformSetupLoomIde()
-    fabric()
+// The common and fabric-like sources are compiled straight into the Fabric jar.
+sourceSets {
+    main {
+        java.srcDir rootProject.file("common/src/main/java")
+        java.srcDir rootProject.file("fabric-like/src/main/java")
+        resources.srcDir rootProject.file("common/src/main/resources")
+    }
 }
 
 loom {
-    accessWidenerPath = project(":common").loom.accessWidenerPath
+    accessWidenerPath = rootProject.file("common/src/main/resources/draggable_lists.accesswidener")
 }
 
-configurations {
-    common
-    shadowCommon // Don't use shadow from the shadow plugin since it *excludes* files.
-    compileClasspath.extendsFrom common
-    runtimeClasspath.extendsFrom common
-    developmentFabric.extendsFrom common
+fabricApi {
+    configureTests {
+        createSourceSet = true
+        modId = "draggable_lists-gametest"
+        enableGameTests = false
+        enableClientGameTests = true
+        eula = true
+    }
 }
 
 dependencies {
-    modImplementation "net.fabricmc:fabric-loader:${rootProject.fabric_loader_version}"
-    modApi "net.fabricmc.fabric-api:fabric-api:${rootProject.fabric_api_version}"
-    // Remove the next line if you don't want to depend on the API
-    modApi "dev.architectury:architectury-fabric:${rootProject.architectury_version}"
+    implementation "net.fabricmc:fabric-loader:${rootProject.fabric_loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${rootProject.fabric_api_version}"
 
-    modApi("me.shedaniel.cloth:cloth-config-fabric:${rootProject.cloth_config_version}") {
+    api("me.shedaniel.cloth:cloth-config-fabric:${rootProject.cloth_config_version}") {
         exclude(group: "net.fabricmc.fabric-api")
     }
-    modApi("com.terraformersmc:modmenu:${rootProject.modmenu_version}") {
+    api("com.terraformersmc:modmenu:${rootProject.modmenu_version}") {
         exclude(group: "net.fabricmc.fabric-api")
     }
-
-    common(project(path: ":common", configuration: "namedElements")) { transitive false }
-    shadowCommon(project(path: ":common", configuration: "transformProductionFabric")) { transitive false }
-    common(project(path: ":fabric-like", configuration: "namedElements")) { transitive false }
-    shadowCommon(project(path: ":fabric-like", configuration: "transformProductionFabric")) { transitive false }
 }
 
 processResources {
-    inputs.property "version", project.version
-
-    filesMatching("fabric.mod.json") {
-        expand "version": project.version,
-                "description": rootProject.mod_description,
-                "minecraft_version": rootProject.minecraft_version,
-                "architectury_version": rootProject.architectury_version,
-                "cloth_config_version": rootProject.cloth_config_version
-    }
-}
-
-shadowJar {
+    // Only the Architectury build reads this file.
     exclude "architectury.common.json"
 
-    configurations = [project.configurations.shadowCommon]
-    archiveClassifier.set "dev-shadow"
-}
+    inputs.property "version", project.version
+    inputs.property "description", rootProject.mod_description
+    inputs.property "minecraft_version", rootProject.minecraft_version
+    inputs.property "cloth_config_version", rootProject.cloth_config_version
 
-remapJar {
-    injectAccessWidener = true
-    input.set shadowJar.archiveFile
-    dependsOn shadowJar
-    archiveClassifier.set null
-}
-
-jar {
-    archiveClassifier.set "dev-shadow"
-}
-
-sourcesJar {
-    def commonSources = project(":common").sourcesJar
-    dependsOn commonSources
-    from commonSources.archiveFile.map { zipTree(it) }
-}
-
-components.java {
-    withVariantsFromConfiguration(project.configurations.shadowRuntimeElements) {
-        skip()
+    filesMatching("fabric.mod.json") {
+        expand "version": inputs.properties.version,
+                "description": inputs.properties.description,
+                "minecraft_version": inputs.properties.minecraft_version,
+                "cloth_config_version": inputs.properties.cloth_config_version
     }
 }
 
