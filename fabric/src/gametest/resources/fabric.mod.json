@@ -8,6 +8,9 @@
       "com.mrmelon54.DraggableLists.test.DraggableListsClientTest"
     ]
   },
+  "mixins": [
+    "draggable_lists-gametest.mixins.json"
+  ],
   "depends": {
     "draggable_lists": "*"
   }

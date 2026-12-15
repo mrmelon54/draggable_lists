@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
@@ -29,6 +30,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * Drags entries in the server list and the resource pack list with real mouse input and checks the new order.
@@ -36,6 +38,8 @@ import java.util.List;
 public class DraggableListsClientTest implements FabricClientGameTest {
     private static final Logger LOGGER = LoggerFactory.getLogger("draggable_lists-gametest");
     private static final List<String> TEST_PACKS = List.of("dl_test_a", "dl_test_b", "dl_test_c");
+    // FixedTestPackMixin marks this pack as fixed at the top of the list
+    private static final String FIXED_PACK = "dl_fixed_pack";
     // Minecraft 26.4 numbers mouse buttons from 1, see MouseButtonInfo.isLeftMouse
     private static final int LEFT_BUTTON = 1;
 
@@ -113,15 +117,17 @@ public class DraggableListsClientTest implements FabricClientGameTest {
     private static void testPackList(ClientGameTestContext context) {
         Path packDir = context.computeOnClient(Minecraft::getResourcePackDirectory);
         for (String id : TEST_PACKS) writePack(packDir.resolve(id), id);
+        writePack(packDir.resolve(FIXED_PACK), FIXED_PACK);
         context.runOnClient(client -> client.getResourcePackRepository().reload());
         context.setScreen(() -> new PackSelectionScreen(Minecraft.getInstance().getResourcePackRepository(), repository -> {
         }, packDir, Component.literal("Resource packs")));
         context.waitFor(client -> packLists(client).size() == 2);
 
-        // Select the three test packs. Each one goes to the top of the selected list.
+        // Select the fixed pack and the three test packs. The fixed pack stays at the top, and each test pack
+        // goes to the top of the rest of the selected list.
         context.runOnClient(client -> {
             TransferableSelectionList available = packLists(client).get(1);
-            for (String id : TEST_PACKS) {
+            for (String id : Stream.concat(Stream.of(FIXED_PACK), TEST_PACKS.stream()).toList()) {
                 for (TransferableSelectionList.Entry entry : List.copyOf(available.children())) {
                     if (entry.getPackId().equals("file/" + id) && entry instanceof DragItem<?, ?> item
                             && item.draggable_lists$getUnderlyingData() instanceof PackSelectionModel.Entry pack) {
@@ -133,6 +139,9 @@ public class DraggableListsClientTest implements FabricClientGameTest {
         context.waitTick();
         List<String> before = selectedTestPacks(context);
         check(before.equals(List.of("file/dl_test_c", "file/dl_test_b", "file/dl_test_a")), "the selected list starts with c, b, a " + before);
+        List<String> fullStart = selectedModelIds(context);
+        LOGGER.info("Selected packs, top to bottom: {}, fixed position: {}", fullStart, selectedModelFixed(context));
+        check(fullStart.getFirst().equals("file/" + FIXED_PACK) && selectedModelFixed(context).getFirst(), "the fixed test pack is selected at the top");
         check(context.computeOnClient(client -> ((DragList<?, ?>) packLists(client).get(0)).draggable_lists$getEntryAtPosition(
                 packLists(client).get(0).getRowLeft() + 60, packLists(client).get(0).getRowTop(0) + 4) == null), "the list title can't be dragged");
 
@@ -149,8 +158,58 @@ public class DraggableListsClientTest implements FabricClientGameTest {
         List<String> after = selectedTestPacks(context);
         check(after.equals(List.of("file/dl_test_b", "file/dl_test_a", "file/dl_test_c")), "dropping pack c on the row of pack a moves it there " + after);
         context.takeScreenshot("dl-pack-dropped");
+        check(selectedModelIds(context).getFirst().equals("file/" + FIXED_PACK), "the drag leaves the fixed pack at the top");
+
+        // Drag pack c onto the row of the fixed pack at the top. Like the vanilla move buttons, it stops below the
+        // fixed pack, and the fixed pack keeps its place.
+        List<String> fullBefore = selectedModelIds(context);
+        double[] fromC0 = packRowPoint(context, context.computeOnClient(client -> packRow(client, "file/dl_test_c")));
+        double[] toFixed = packRowPoint(context, context.computeOnClient(client -> packRow(client, "file/" + FIXED_PACK)));
+        startDrag(context, fromC0[0], fromC0[1], toFixed[1]);
+        context.getInput().releaseMouse(LEFT_BUTTON);
+        context.waitTick();
+        List<String> expectedFixed = new ArrayList<>(fullBefore);
+        expectedFixed.remove("file/dl_test_c");
+        expectedFixed.add(fullBefore.indexOf("file/" + FIXED_PACK) + 1, "file/dl_test_c");
+        List<String> afterFixed = selectedModelIds(context);
+        check(afterFixed.equals(expectedFixed), "dropping pack c on the fixed pack stops it below the fixed pack " + afterFixed);
+        context.takeScreenshot("dl-pack-below-fixed");
+
+        // Filter the list with the search box and drag in the filtered list. The hidden packs keep their places.
+        setPackSearch(context, "dl_test");
+        context.waitTick();
+        List<String> visible = selectedTestPacks(context);
+        check(visible.equals(List.of("file/dl_test_c", "file/dl_test_b", "file/dl_test_a"))
+                && context.computeOnClient(client -> packLists(client).get(0).children().size()) == 4, "the search box shows only the test packs " + visible);
+        List<String> fullFiltered = selectedModelIds(context);
+        double[] fromA1 = packRowPoint(context, context.computeOnClient(client -> packRow(client, "file/dl_test_a")));
+        double[] toC1 = packRowPoint(context, context.computeOnClient(client -> packRow(client, "file/dl_test_c")));
+        startDrag(context, fromA1[0], fromA1[1], toC1[1]);
+        context.getInput().releaseMouse(LEFT_BUTTON);
+        context.waitTick();
+        List<String> expectedFiltered = new ArrayList<>(fullFiltered);
+        expectedFiltered.remove("file/dl_test_a");
+        expectedFiltered.add(fullFiltered.indexOf("file/dl_test_c"), "file/dl_test_a");
+        List<String> afterFiltered = selectedModelIds(context);
+        check(afterFiltered.equals(expectedFiltered), "dropping pack a on pack c in the filtered list moves it there and leaves the hidden packs alone " + afterFiltered);
+
+        // Change the search text during a drag. The list is rebuilt with new entries, so the drag is dropped
+        // and nothing moves.
+        double[] fromA2 = packRowPoint(context, context.computeOnClient(client -> packRow(client, "file/dl_test_a")));
+        double[] toB2 = packRowPoint(context, context.computeOnClient(client -> packRow(client, "file/dl_test_b")));
+        startDrag(context, fromA2[0], fromA2[1], toB2[1]);
+        check(context.computeOnClient(client -> isHoldingEntry(packLists(client).get(0))), "a drag starts in the filtered list");
+        setPackSearch(context, "dl_test_");
+        context.waitTicks(2);
+        check(!context.computeOnClient(client -> isHoldingEntry(packLists(client).get(0))), "rebuilding the list mid-drag drops the drag");
+        context.getInput().releaseMouse(LEFT_BUTTON);
+        context.waitTick();
+        check(selectedModelIds(context).equals(afterFiltered), "rebuilding the list mid-drag moves nothing");
+        setPackSearch(context, "");
+        context.waitTick();
 
         // Close the screen mid-drag. The drag is dropped and the screen saves the order from before it.
+        List<String> beforeClose = selectedTestPacks(context);
         double[] fromB = packRowPoint(context, context.computeOnClient(client -> packRow(client, "file/dl_test_b")));
         double[] toC = packRowPoint(context, context.computeOnClient(client -> packRow(client, "file/dl_test_c")));
         startDrag(context, fromB[0], fromB[1], toC[1]);
@@ -164,7 +223,7 @@ public class DraggableListsClientTest implements FabricClientGameTest {
             return ids;
         });
         // The repository lists packs bottom to top, the screen lists them top to bottom.
-        check(applied.equals(List.of("file/dl_test_c", "file/dl_test_a", "file/dl_test_b")), "closing the screen applies the dragged order " + applied);
+        check(applied.equals(beforeClose.reversed()), "closing the screen applies the order from before the drag " + applied);
         // The test passes a callback that does nothing, so the screen stays open until it is replaced.
         context.setScreen(TitleScreen::new);
     }
@@ -277,6 +336,33 @@ public class DraggableListsClientTest implements FabricClientGameTest {
                 .map(TransferableSelectionList.Entry::getPackId)
                 .filter(id -> id.startsWith("file/dl_test_"))
                 .toList());
+    }
+
+    private static Object packScreenField(Minecraft client, String name) {
+        try {
+            Field field = PackSelectionScreen.class.getDeclaredField(name);
+            field.setAccessible(true);
+            return field.get(client.gui.screen());
+        } catch (ReflectiveOperationException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    /**
+     * All selected packs, top to bottom, including packs the search box hides.
+     */
+    private static List<String> selectedModelIds(ClientGameTestContext context) {
+        return context.computeOnClient(client -> ((PackSelectionModel) packScreenField(client, "model")).getSelected()
+                .map(PackSelectionModel.Entry::getId).toList());
+    }
+
+    private static List<Boolean> selectedModelFixed(ClientGameTestContext context) {
+        return context.computeOnClient(client -> ((PackSelectionModel) packScreenField(client, "model")).getSelected()
+                .map(PackSelectionModel.Entry::isFixedPosition).toList());
+    }
+
+    private static void setPackSearch(ClientGameTestContext context, String text) {
+        context.runOnClient(client -> ((EditBox) packScreenField(client, "search")).setValue(text));
     }
 
     private static void writePack(Path dir, String id) {

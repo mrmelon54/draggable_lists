@@ -9,7 +9,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 
 import java.util.List;
-import java.util.stream.Stream;
 
 @Mixin(PackSelectionModel.EntryBase.class)
 public abstract class PackSelectionModel_EntryBaseMixin implements AbstractPackDuckProvider {
@@ -34,16 +33,22 @@ public abstract class PackSelectionModel_EntryBaseMixin implements AbstractPackD
         if (pack.isFixedPosition()) return;
 
         List<Pack> list = getSelfList();
+        int i = list.indexOf(pack);
         int j = list.indexOf(target.draggable_lists$getPack());
-        if (j < 0 || !list.contains(pack)) return;
-        list.remove(pack);
-        list.add(j, pack);
+        if (i < 0 || j < 0 || i == j) return;
 
-        // get all fixed position resource packs, remove them and add them all at the end
-        Stream<Pack> packStream = list.stream().filter(Pack::isFixedPosition);
-        List<Pack> list1 = packStream.toList();
-        list.removeAll(list1);
-        list.addAll(list1);
+        // Like the vanilla move buttons, a pack can't pass a fixed position pack, so stop next to the first one
+        // in the way. Fixed position packs keep their places.
+        int step = j > i ? 1 : -1;
+        for (int k = i + step; k != j + step; k += step) {
+            if (list.get(k).isFixedPosition()) {
+                j = k - step;
+                break;
+            }
+        }
+        if (i == j) return;
+        list.remove(i);
+        list.add(j, pack);
 
         if (this$0 instanceof ResourcePackOrganizerDuckProvider duckProvider)
             duckProvider.draggable_lists$updateSelectedList((PackSelectionModel.EntryBase) (Object) this);

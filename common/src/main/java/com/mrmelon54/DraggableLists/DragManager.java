@@ -30,6 +30,8 @@ public class DragManager<T, E extends ObjectSelectionList.Entry<?>> {
 
         double y = capYCoordinate((int) mouseY, true);
         selectedItem1.draggable_lists$setBeingDragged(false);
+        // the list was rebuilt during the drag, so the dragged entry is gone
+        if (dragList.draggable_lists$getIndexOfEntry(selectedItem1) < 0) return false;
 
         DragItem<T, E> hoveredEntry = dragList.draggable_lists$getEntryAtPosition(mouseX, y);
         if (hoveredEntry == null) return false;
@@ -91,8 +93,19 @@ public class DragManager<T, E extends ObjectSelectionList.Entry<?>> {
         int mouseY = graphics.mouseY();
         int n = dragList.draggable_lists$getItemCount();
 
-        int draggingIndex = selectedItem == null ? -1 : dragList.draggable_lists$getIndexOfEntry(selectedItem);
-        int draggedPosition = selectedItem == null ? -1 : getIndexFromMouseY(mouseY);
+        int draggingIndex = -1;
+        int draggedPosition = -1;
+        if (selectedItem != null) {
+            draggingIndex = dragList.draggable_lists$getIndexOfEntry(selectedItem);
+            draggedPosition = getIndexFromMouseY(mouseY);
+            if (draggingIndex < 0 || draggedPosition < 0) {
+                // The list was rebuilt during the drag, for example by the pack search box or a change in the
+                // pack folder. The dragged entry is gone, so drop the drag.
+                cancelDragging();
+                draggingIndex = -1;
+                draggedPosition = -1;
+            }
+        }
 
         for (int i = 0; i < n; i++) {
             int renderRow = otherItemIndexShift(i, draggingIndex, draggedPosition);
@@ -169,16 +182,19 @@ public class DragManager<T, E extends ObjectSelectionList.Entry<?>> {
     /**
      * Entries in 26.4 know their own position, and the pack list title is an entry too, so the
      * index is counted from the first entry that can be dragged and kept within the draggable entries.
+     * Returns -1 when the list has no draggable entries.
      */
     private int getIndexFromMouseY(double mouseY) {
         int first = dragList.draggable_lists$getFirstDraggableIndex();
         int last = dragList.draggable_lists$getLastDraggableIndex();
+        if (last < first) return -1;
         int m = Mth.floor(mouseY) - dragList.draggable_lists$getRowTop(first);
         return Math.clamp(first + Math.floorDiv(m, dragList.draggable_lists$getItemHeight()), first, last);
     }
 
     private boolean dragServerItem(DragItem<T, E> item, double mouseY) {
         int n = getIndexFromMouseY(mouseY);
+        if (n < 0) return false;
         dragList.draggable_lists$moveEntry(item, n);
         return true;
     }
