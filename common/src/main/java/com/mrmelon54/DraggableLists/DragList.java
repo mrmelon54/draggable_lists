@@ -1,6 +1,6 @@
 package com.mrmelon54.DraggableLists;
 
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.ObjectSelectionList;
 
 public interface DragList<T, E extends ObjectSelectionList.Entry<?>> {
@@ -10,7 +10,16 @@ public interface DragList<T, E extends ObjectSelectionList.Entry<?>> {
 
     void draggable_lists$setDragging(boolean b);
 
-    int draggable_lists$getHeaderHeight();
+    /**
+     * Index of the first entry that can be dragged. Entries before it, such as the pack list title,
+     * stay where they are.
+     */
+    int draggable_lists$getFirstDraggableIndex();
+
+    /**
+     * Index of the last entry that can be dragged.
+     */
+    int draggable_lists$getLastDraggableIndex();
 
     int draggable_lists$getY();
 
@@ -34,5 +43,7 @@ public interface DragList<T, E extends ObjectSelectionList.Entry<?>> {
 
     int draggable_lists$getItemCount();
 
-    void draggable_lists$renderItem(GuiGraphics guiGraphics, int mouseX, int mouseY, float tickDelta, int i, int rowLeft, int rowTop, int rowWidth, int rowHeight);
+    void draggable_lists$renderItem(GuiGraphicsExtractor graphics, int i, int rowTop);
+
+    void draggable_lists$cancelDragging();
 }

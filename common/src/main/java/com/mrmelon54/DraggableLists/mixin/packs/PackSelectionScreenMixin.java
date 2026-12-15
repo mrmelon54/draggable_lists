@@ -1,37 +1,26 @@
 package com.mrmelon54.DraggableLists.mixin.packs;
 
-import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.gui.screens.packs.PackSelectionModel;
+import com.mrmelon54.DraggableLists.DragList;
 import net.minecraft.client.gui.screens.packs.PackSelectionScreen;
 import net.minecraft.client.gui.screens.packs.TransferableSelectionList;
-import net.minecraft.network.chat.Component;
-import org.spongepowered.asm.mixin.Final;
+import org.jspecify.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(PackSelectionScreen.class)
-public abstract class PackSelectionScreenMixin extends Screen {
+public abstract class PackSelectionScreenMixin {
     @Shadow
-    private TransferableSelectionList selectedPackList;
+    private @Nullable TransferableSelectionList selectedPackList;
 
     @Shadow
-    private TransferableSelectionList availablePackList;
+    private @Nullable TransferableSelectionList availablePackList;
 
-    @Shadow @Final private PackSelectionModel model;
-
-    @Shadow protected abstract void closeWatcher();
-
-    protected PackSelectionScreenMixin(Component component) {
-        super(component);
-    }
-
-    @Override
-    public void onClose() {
-        if (selectedPackList.isDragging()) selectedPackList.mouseReleased(0, 0, 0);
-        if (availablePackList.isDragging()) availablePackList.mouseReleased(0, 0, 0);
-
-        // from PackSelectionScreen::onClose()
-        this.model.commit();
-        this.closeWatcher();
+    @Inject(method = "onClose", at = @At("HEAD"))
+    private void cancelDraggingOnClose(CallbackInfo ci) {
+        if (selectedPackList instanceof DragList<?, ?> dragList) dragList.draggable_lists$cancelDragging();
+        if (availablePackList instanceof DragList<?, ?> dragList) dragList.draggable_lists$cancelDragging();
     }
 }

@@ -1,10 +1,10 @@
 package com.mrmelon54.DraggableLists;
 
-import net.minecraft.Util;
-import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.ObjectSelectionList;
 import net.minecraft.util.ARGB;
 import net.minecraft.util.Mth;
+import net.minecraft.util.Util;
 
 public class DragManager<T, E extends ObjectSelectionList.Entry<?>> {
     private final DragList<T, E> dragList;
@@ -20,7 +20,7 @@ public class DragManager<T, E extends ObjectSelectionList.Entry<?>> {
         this.dragList = dragList;
     }
 
-    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+    public boolean mouseReleased(double mouseX, double mouseY) {
         dragList.draggable_lists$setDragging(false);
         if (selectedItem == null) return false;
 
@@ -28,9 +28,10 @@ public class DragManager<T, E extends ObjectSelectionList.Entry<?>> {
         selectedItem = null;
         softScrollingTimer = 0;
 
-        Cursor.reset();
         double y = capYCoordinate((int) mouseY, true);
         selectedItem1.draggable_lists$setBeingDragged(false);
+        // the list was rebuilt during the drag, so the dragged entry is gone
+        if (dragList.draggable_lists$getIndexOfEntry(selectedItem1) < 0) return false;
 
         DragItem<T, E> hoveredEntry = dragList.draggable_lists$getEntryAtPosition(mouseX, y);
         if (hoveredEntry == null) return false;
@@ -42,7 +43,7 @@ public class DragManager<T, E extends ObjectSelectionList.Entry<?>> {
         return draggingData != null && hoveredData != null && draggingData != hoveredData && dragServerItem(selectedItem1, y);
     }
 
-    public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+    public boolean mouseDragged(double mouseX, double mouseY) {
         if (selectedItem != null || !isCapMouseY((int) mouseY)) return selectedItem != null;
 
         selectedItem = dragList.draggable_lists$getEntryAtPosition(mouseX, mouseY);
@@ -51,13 +52,14 @@ public class DragManager<T, E extends ObjectSelectionList.Entry<?>> {
         // Save the mouse origin position and the offset for the top left corner of the widget
         draggingStartX = mouseX;
         draggingStartY = mouseY;
-        draggingOffsetX = dragList.draggable_lists$getRowLeft() - draggingStartX;
+        // Row positions in 26.4 are the outer edges of the entry, and entry content starts 2 pixels inside them
+        draggingOffsetX = dragList.draggable_lists$getRowLeft() + 2 - draggingStartX;
         int entryIndex = dragList.draggable_lists$getIndexOfEntry(selectedItem);
         if (entryIndex < 0) {
             selectedItem = null;
             return false;
         }
-        draggingOffsetY = dragList.draggable_lists$getRowTop(entryIndex) - draggingStartY;
+        draggingOffsetY = dragList.draggable_lists$getRowTop(entryIndex) + 2 - draggingStartY;
 
         // Don't grab if inside the server icon
         if (draggingOffsetX > -32f) {
@@ -69,22 +71,41 @@ public class DragManager<T, E extends ObjectSelectionList.Entry<?>> {
         selectedItem.draggable_lists$getUnderlyingEntry().setFocused(true);
         selectedItem.draggable_lists$setBeingDragged(true);
         softScrollingTimer = 0;
-        Cursor.setDragging();
         return true;
+    }
+
+    /**
+     * Drops the dragged entry without moving it, for when the screen closes or a server is joined mid-drag.
+     */
+    public void cancelDragging() {
+        dragList.draggable_lists$setDragging(false);
+        if (selectedItem == null) return;
+        selectedItem.draggable_lists$setBeingDragged(false);
+        selectedItem = null;
+        softScrollingTimer = 0;
     }
 
     public boolean mouseScrolled(double mouseX, double mouseY, double deltaX, double deltaY) {
         return selectedItem != null;
     }
 
-    public void renderListItems(GuiGraphics guiGraphics, int mouseX, int mouseY, float tickDelta) {
-        int rowLeft = (int) dragList.draggable_lists$getRowLeft();
-        int rowWidth = dragList.draggable_lists$getRowWidth();
-        int rowHeight = dragList.draggable_lists$getItemHeight() - 4;
+    public void renderListItems(GuiGraphicsExtractor graphics) {
+        int mouseY = graphics.mouseY();
         int n = dragList.draggable_lists$getItemCount();
 
-        int draggingIndex = selectedItem == null ? -1 : dragList.draggable_lists$getIndexOfEntry(selectedItem);
-        int draggedPosition = selectedItem == null ? -1 : getIndexFromMouseY(mouseY);
+        int draggingIndex = -1;
+        int draggedPosition = -1;
+        if (selectedItem != null) {
+            draggingIndex = dragList.draggable_lists$getIndexOfEntry(selectedItem);
+            draggedPosition = getIndexFromMouseY(mouseY);
+            if (draggingIndex < 0 || draggedPosition < 0) {
+                // The list was rebuilt during the drag, for example by the pack search box or a change in the
+                // pack folder. The dragged entry is gone, so drop the drag.
+                cancelDragging();
+                draggingIndex = -1;
+                draggedPosition = -1;
+            }
+        }
 
         for (int i = 0; i < n; i++) {
             int renderRow = otherItemIndexShift(i, draggingIndex, draggedPosition);
@@ -92,7 +113,7 @@ public class DragManager<T, E extends ObjectSelectionList.Entry<?>> {
             int rowBottom = dragList.draggable_lists$getRowBottom(renderRow);
             if (rowBottom >= dragList.draggable_lists$getY() && rowTop <= dragList.draggable_lists$getBottom()) {
                 if (i != draggingIndex) {
-                    dragList.draggable_lists$renderItem(guiGraphics, mouseX, mouseY, tickDelta, i, rowLeft, rowTop, rowWidth, rowHeight);
+                    dragList.draggable_lists$renderItem(graphics, i, rowTop);
                 }
             }
         }
@@ -105,8 +126,11 @@ public class DragManager<T, E extends ObjectSelectionList.Entry<?>> {
     }
 
 
-    public void renderWidget(GuiGraphics guiGraphics, int mouseX, int mouseY, float delta) {
+    public void renderWidget(GuiGraphicsExtractor graphics) {
         if (selectedItem == null) return;
+
+        Cursor.requestDragging(graphics);
+        int mouseY = graphics.mouseY();
 
         int z = Mth.floor(mouseY + draggingOffsetY);
         int x = Mth.floor(draggingStartX + draggingOffsetX);
@@ -114,11 +138,11 @@ public class DragManager<T, E extends ObjectSelectionList.Entry<?>> {
         int entryHeight = dragList.draggable_lists$getItemHeight() - 4;
         int entryWidth = dragList.draggable_lists$getRowWidth();
 
-        guiGraphics.pose().pushMatrix();
+        graphics.pose().pushMatrix();
         float shaderColorValue = 191f / 255f;
-        guiGraphics.fill(x - 1, y - 1, x + entryWidth - 2, y + entryHeight + 1, ARGB.colorFromFloat(0.5f, shaderColorValue, shaderColorValue, shaderColorValue));
-        selectedItem.draggable_lists$render(guiGraphics, 0, y, x, entryWidth, entryHeight, mouseX, mouseY, false, delta);
-        guiGraphics.pose().popMatrix();
+        graphics.fill(x - 1, y - 1, x + entryWidth - 2, y + entryHeight + 1, ARGB.colorFromFloat(0.5f, shaderColorValue, shaderColorValue, shaderColorValue));
+        selectedItem.draggable_lists$render(graphics, y, x, entryWidth, entryHeight);
+        graphics.pose().popMatrix();
 
         if (y < z) {
             if (softScrollingTimer == 0) {
@@ -155,13 +179,22 @@ public class DragManager<T, E extends ObjectSelectionList.Entry<?>> {
         return capYCoordinate(y, true) == y;
     }
 
+    /**
+     * Entries in 26.4 know their own position, and the pack list title is an entry too, so the
+     * index is counted from the first entry that can be dragged and kept within the draggable entries.
+     * Returns -1 when the list has no draggable entries.
+     */
     private int getIndexFromMouseY(double mouseY) {
-        int m = Mth.floor(mouseY - (double) dragList.draggable_lists$getY()) - dragList.draggable_lists$getHeaderHeight() + (int) dragList.draggable_lists$getScrollAmount() - 4;
-        return m / dragList.draggable_lists$getItemHeight();
+        int first = dragList.draggable_lists$getFirstDraggableIndex();
+        int last = dragList.draggable_lists$getLastDraggableIndex();
+        if (last < first) return -1;
+        int m = Mth.floor(mouseY) - dragList.draggable_lists$getRowTop(first);
+        return Math.clamp(first + Math.floorDiv(m, dragList.draggable_lists$getItemHeight()), first, last);
     }
 
     private boolean dragServerItem(DragItem<T, E> item, double mouseY) {
         int n = getIndexFromMouseY(mouseY);
+        if (n < 0) return false;
         dragList.draggable_lists$moveEntry(item, n);
         return true;
     }
